@@ -255,6 +255,8 @@ let frameId = null;
 let spawnTimer = 0;
 let spawnInterval = 120; // frames
 let animFrame = 0;
+let dt = 1;           // delta time factor (1.0 = 60fps)
+let lastTime = 0;     // timestamp for delta calculation
 
 // ============================================================
 //  MAP GENERATION
@@ -514,9 +516,10 @@ function shootTank(tank) {
 // ============================================================
 function updateAI(tank) {
   if (!tank.alive) return;
+  const s = dt;
 
-  tank.moveTimer--;
-  tank.changeDirTimer--;
+  tank.moveTimer -= s;
+  tank.changeDirTimer -= s;
 
   if (tank.changeDirTimer <= 0) {
     // Random direction change
@@ -533,12 +536,12 @@ function updateAI(tank) {
     } else {
       tank.dir = dirs[Math.floor(Math.random() * 4)];
     }
-    tank.changeDirTimer = 60 + Math.random() * 80;
+    tank.changeDirTimer = (60 + Math.random() * 80);
   }
 
   if (tank.moveTimer <= 0) {
-    const dx = DX[tank.dir] * tank.speed;
-    const dy = DY[tank.dir] * tank.speed;
+    const dx = DX[tank.dir] * tank.speed * s;
+    const dy = DY[tank.dir] * tank.speed * s;
     const others = [player, ...enemies];
     if (!tryMoveTank(tank, dx, dy, others)) {
       tank.dir = Math.floor(Math.random() * 4);
@@ -675,10 +678,11 @@ function startLevel() {
 function update() {
   if (!gameRunning || gamePaused || gameOver) return;
   animFrame++;
+  const s = dt; // speed multiplier (1.0 at 60fps)
 
   // ----- Player -----
   if (player && player.alive) {
-    if (player.cooldown > 0) player.cooldown--;
+    if (player.cooldown > 0) player.cooldown -= s;
 
     // Movement
     let moved = false;
@@ -691,12 +695,12 @@ function update() {
     if (newDir !== player.dir) {
       player.dir = newDir;
       // Try to move in the new direction on turn
-      const dx = DX[newDir] * player.speed;
-      const dy = DY[newDir] * player.speed;
+      const dx = DX[newDir] * player.speed * s;
+      const dy = DY[newDir] * player.speed * s;
       moved = tryMoveTank(player, dx, dy, [player, ...enemies]);
     } else {
-      const dx = DX[player.dir] * player.speed;
-      const dy = DY[player.dir] * player.speed;
+      const dx = DX[player.dir] * player.speed * s;
+      const dy = DY[player.dir] * player.speed * s;
       if (keys['ArrowUp'] || keys['KeyW'] || keys['ArrowDown'] || keys['KeyS'] ||
           keys['ArrowLeft'] || keys['KeyA'] || keys['ArrowRight'] || keys['KeyD']) {
         moved = tryMoveTank(player, dx, dy, [player, ...enemies]);
@@ -712,12 +716,12 @@ function update() {
   // ----- Enemies -----
   for (const enemy of enemies) {
     if (!enemy.alive) continue;
-    if (enemy.cooldown > 0) enemy.cooldown--;
+    if (enemy.cooldown > 0) enemy.cooldown -= s;
     updateAI(enemy);
   }
 
-  // ----- Spawn enemies -----
-  spawnTimer--;
+  // ----- Spawn enemies (time-based) -----
+  spawnTimer -= s;
   if (spawnTimer <= 0 && enemiesSpawned < totalEnemies) {
     spawnEnemy();
     spawnTimer = spawnInterval - Math.min(level * 5, 50);
@@ -726,8 +730,8 @@ function update() {
   // ----- Bullets -----
   for (const b of bullets) {
     if (!b.alive) continue;
-    b.x += DX[b.dir] * b.speed;
-    b.y += DY[b.dir] * b.speed;
+    b.x += DX[b.dir] * b.speed * dt;
+    b.y += DY[b.dir] * b.speed * dt;
 
     // Out of bounds
     if (b.x < 0 || b.x > W || b.y < 0 || b.y > H) {
@@ -1173,7 +1177,11 @@ function hideOverlay() {
 // ============================================================
 //  GAME LOOP
 // ============================================================
-function gameLoop() {
+function gameLoop(timestamp) {
+  if (!lastTime) lastTime = timestamp;
+  const rawDt = (timestamp - lastTime) / 16.667; // normalize: 1.0 = 60fps
+  dt = Math.min(rawDt, 3); // cap at 3 to avoid spiral-of-death
+  lastTime = timestamp;
   update();
   render();
   frameId = requestAnimationFrame(gameLoop);
