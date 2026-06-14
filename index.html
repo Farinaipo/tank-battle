@@ -550,8 +550,8 @@ function updateAI(tank) {
     tank.moveTimer = 0;
   }
 
-  // Shoot
-  if (Math.random() < 0.03) {
+  // Shoot (time-independent probability)
+  if (Math.random() < 0.03 * s) {
     shootTank(tank);
   }
 }
@@ -1178,9 +1178,10 @@ function hideOverlay() {
 //  GAME LOOP
 // ============================================================
 function gameLoop(timestamp) {
+  if (!timestamp) timestamp = performance.now();
   if (!lastTime) lastTime = timestamp;
   const rawDt = (timestamp - lastTime) / 16.667; // normalize: 1.0 = 60fps
-  dt = Math.min(rawDt, 3); // cap at 3 to avoid spiral-of-death
+  dt = Math.min(Math.max(rawDt, 0.01), 3); // cap, prevent 0/NaN
   lastTime = timestamp;
   update();
   render();
@@ -1255,6 +1256,7 @@ overlayBtn.addEventListener('click', () => {
     restartGame();
   } else if (!gameRunning) {
     hideOverlay();
+    if (!player) initGame();
     gameRunning = true;
   }
 });
@@ -1264,6 +1266,7 @@ restartBtn.addEventListener('click', restartGame);
 // ============================================================
 //  BOOT
 // ============================================================
+initGame();
 showOverlay('🎮 坦克大战', `方向键移动 · 空格射击 · P暂停`, false);
 gameLoop();
 </script>
